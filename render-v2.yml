@@ -1,0 +1,49 @@
+name: Render 3D v2
+'on':
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/render-v2.yml'
+      - 'studio_v2.py'
+      - 'adegan.json'
+      - 'narasi.wav'
+      - 'narasi.mp3'
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      EGL_PLATFORM: surfaceless
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Pasang mesin 3D
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg libegl1 libegl-mesa0 libgl1-mesa-dri fonts-dejavu-core python3-venv
+          /usr/bin/python3 -m venv "$RUNNER_TEMP/renderenv"
+          "$RUNNER_TEMP/renderenv/bin/pip" install numpy==2.2.6 Pillow==11.3.0 moderngl==5.12.0 glcontext==3.0.0
+      - name: Render video dan audio
+        run: |
+          "$RUNNER_TEMP/renderenv/bin/python" -u studio_v2.py
+          ffmpeg -v error -xerror -i hasil-v2.mp4 -map 0:v:0 -map 0:a:0 -f null -
+          python3 - <<'PY'
+          import json, subprocess
+          streams=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json','hasil-v2.mp4']))['streams']
+          v,a=streams
+          assert (v['width'],v['height'],v['avg_frame_rate'])==(1080,1920,'60/1')
+          assert abs(float(v['duration'])-float(a['duration']))<.05
+          print(v['nb_frames'],'frames',a['codec_name'],a['duration'],'detik')
+          PY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Video-3D-60FPS
+          path: hasil-v2.mp4
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
