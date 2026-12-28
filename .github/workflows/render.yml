@@ -1,0 +1,51 @@
+name: Render MP4
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/render.yml'
+      - 'studio.py'
+      - 'adegan.json'
+      - 'narasi.wav'
+      - 'narasi.mp3'
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Download project
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install rendering engine
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg python3-pil fonts-dejavu-core
+
+      - name: Render animation
+        run: |
+          /usr/bin/python3 studio.py
+
+      - name: Validate MP4
+        run: |
+          test -s hasil.mp4
+          ffmpeg -v error -xerror -i hasil.mp4 -f null -
+          ffprobe -v error -show_streams hasil.mp4
+
+      - name: Save video MP4
+        uses: actions/upload-artifact@v7
+        with:
+          name: video-mp4
+          path: hasil.mp4
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
